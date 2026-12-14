@@ -1,0 +1,456 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Negotiation, designed</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<style>
+:root{
+  --obsidian:#11151D; --ivory:#F4F2EC; --ivory2:#EAE7DF; --electric:#6C91FF; --cobalt:#2E5BEA;
+  --ink:#11151D; --body:#4A5160; --muted:#7A8190; --line:#CDD1D9; --dim:#3A4150; --soft:#8A93A6;
+  --serif:'Instrument Serif',Georgia,serif; --sans:Inter,Arial,sans-serif; --mono:'JetBrains Mono','Courier New',monospace;
+  /* motion, from ui-asset-db: Otto/Linear and Lando Norris curves */
+  --ease-out:cubic-bezier(.2,.7,.2,1); --ease-ln:cubic-bezier(.65,.05,0,1);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden;background:var(--obsidian);transition:background-color .6s ease}
+body{font-family:var(--sans);-webkit-font-smoothing:antialiased;cursor:default;user-select:none}
+body.bg-ivory{background:var(--ivory)} body.bg-ivory2{background:var(--ivory2)}
+#stage{position:absolute;left:50%;top:50%;width:1920px;height:1080px;transform-origin:0 0;overflow:hidden}
+.instant *, .instant *::before, .instant *::after{transition:none!important;animation:none!important}
+
+/* ---------- scenes ---------- */
+.scene{position:absolute;inset:0;padding:128px;visibility:hidden;z-index:0}
+.scene.active{visibility:visible;z-index:3}
+.scene.leaving{visibility:visible;z-index:2}
+.scene.dark{background:var(--obsidian);color:var(--ivory)}
+.scene.ivory{background:var(--ivory);color:var(--ink)}
+.scene.ivory2{background:var(--ivory2);color:var(--ink)}
+.grid{position:absolute;left:0;top:0;width:1920px;height:1080px;pointer-events:none}
+
+/* scene handoffs, each one different */
+@keyframes sheetUp{from{transform:translateY(100%);border-radius:50% 50% 0 0/22% 22% 0 0}to{transform:none;border-radius:0}}
+@keyframes wipeRight{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
+@keyframes edgeRun{from{transform:translateX(0)}to{transform:translateX(1960px)}}
+@keyframes irisOpen{from{clip-path:circle(0px at 1596px 380px)}to{clip-path:circle(2300px at 1596px 380px)}}
+@keyframes floodUp{from{clip-path:inset(100% 0 0 0)}to{clip-path:inset(0 0 0 0)}}
+@keyframes backFade{from{opacity:0}to{opacity:1}}
+@keyframes sinkAway{to{transform:scale(.96);filter:blur(2px);opacity:.6}}
+#s2.enter{animation:sheetUp 1.1s var(--ease-ln) both}
+#s3.enter{animation:wipeRight 1s var(--ease-ln) both}
+#s4.enter{animation:irisOpen 1.1s var(--ease-ln) both}
+#s5.enter{animation:floodUp 1s var(--ease-ln) both}
+.scene.enter-back{animation:backFade .45s ease both}
+#s1.leaving .content{animation:sinkAway 1.1s var(--ease-ln) both}
+#fx-edge{position:absolute;top:0;left:-10px;width:10px;height:1080px;background:var(--electric);z-index:5;opacity:0;pointer-events:none}
+#fx-edge.run{opacity:1;animation:edgeRun 1s var(--ease-ln) both}
+#fx-ring{position:absolute;left:1596px;top:380px;width:20px;height:20px;margin:-10px 0 0 -10px;border-radius:50%;border:6px solid var(--electric);z-index:5;opacity:0;pointer-events:none}
+@keyframes ringOut{0%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(60)}}
+#fx-ring.run{animation:ringOut 1.1s var(--ease-ln) both}
+.content{position:relative;width:1664px;height:824px}
+
+/* ---------- reveals ---------- */
+.rv{opacity:0;transform:translateY(32px);transition:opacity .75s var(--ease-ln),transform .75s var(--ease-ln)}
+.rv.on{opacity:1;transform:none}
+.mask{display:block;overflow:hidden;padding-bottom:.08em;margin-bottom:-.08em}
+.mask>span{display:inline-block;transform:translateY(110%);transition:transform .9s var(--ease-ln)}
+.mask.on>span{transform:none}
+.mask.d>span{transition-delay:.12s}
+.fadein{opacity:0;transition:opacity .8s ease}.fadein.on{opacity:1}
+.lift{opacity:0;transform:translateY(16px);transition:opacity .6s var(--ease-out),transform .6s var(--ease-out)}
+.lift.on{opacity:1;transform:none}
+.draw path,.draw line{stroke-dasharray:1;stroke-dashoffset:1;transition:stroke-dashoffset 1.1s var(--ease-ln)}
+.draw.on path,.draw.on line{stroke-dashoffset:0}
+.draw text{opacity:0;transition:opacity .6s ease .5s}.draw.on text{opacity:1}
+.pop{opacity:0;transform:scale(.4);transform-box:fill-box;transform-origin:center;transition:opacity .4s var(--ease-out),transform .5s var(--ease-out)}
+.on .pop{opacity:1;transform:none}
+
+/* ---------- type ---------- */
+.eyebrow{font-family:var(--mono);font-size:24px;letter-spacing:.14em;color:var(--cobalt)}
+.dark .eyebrow{color:var(--electric)}
+.serif{font-family:var(--serif);font-weight:400}
+.mono{font-family:var(--mono);font-size:24px;letter-spacing:.08em}
+em{font-style:italic}
+
+/* ---------- rail ---------- */
+#rail{position:absolute;left:128px;right:128px;bottom:56px;height:32px;display:flex;align-items:center;gap:32px;z-index:6;font-family:var(--mono);font-size:22px;letter-spacing:.1em;color:var(--muted);transition:color .6s}
+#rail .ticks{flex:1;display:flex;gap:8px}
+#rail .tick{flex:1;height:2px;background:var(--line);position:relative;overflow:hidden;transition:background-color .6s}
+#rail .tick i{position:absolute;inset:0;background:var(--cobalt);transform-origin:left;transform:scaleX(0);transition:transform .6s var(--ease-out),background-color .6s}
+#stage.on-dark #rail{color:var(--soft)}
+#stage.on-dark #rail .tick{background:#2A303C}
+#stage.on-dark #rail .tick i{background:var(--electric)}
+
+/* ---------- connect card ---------- */
+#connect{position:absolute;right:128px;bottom:120px;width:560px;padding:28px 32px;border:1px solid #2A303C;background:#161B25;color:var(--ivory);z-index:7;font-family:var(--sans);transition:opacity .4s}
+#connect.hide{opacity:0;pointer-events:none}
+#connect .k{font-family:var(--mono);font-size:20px;letter-spacing:.12em;color:var(--electric)}
+#connect .addr{font-family:var(--mono);font-size:34px;margin:10px 0 8px;color:var(--ivory)}
+#connect p{font-size:20px;line-height:1.45;color:var(--soft)}
+#connect .dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:#C2410C;margin-right:10px;vertical-align:middle}
+#connect.ok .dot{background:#22C55E}
+
+/* ---------- scene 1: cover ---------- */
+#s1 .eyebrow{position:absolute;left:0;top:0}
+#s1 h1{position:absolute;left:0;top:72px;font-family:var(--serif);font-weight:400;font-size:176px;line-height:1.02;letter-spacing:-.02em;color:var(--ivory)}
+#s1 h1 em{color:var(--electric)}
+#s1 .sub{position:absolute;left:0;top:470px;font-size:32px;color:#C4C9D4}
+#s1 .merge{position:absolute;left:0;top:560px;width:1664px;height:180px}
+#s1 .byline{position:absolute;right:0;top:770px;text-align:right}
+#s1 .byline .name{font-size:32px;font-weight:600;color:var(--ivory)}
+#s1 .byline .id{font-size:24px;color:var(--soft);margin-top:6px}
+
+/* ---------- scene 2: the problem ---------- */
+#s2 .eyebrow{position:absolute;left:0;top:0}
+#s2 .quote{position:absolute;left:0;top:56px;font-family:var(--serif);font-size:120px;line-height:1.04;letter-spacing:-.02em}
+#s2 .quote em{color:var(--cobalt)}
+#s2 .numline{position:absolute;left:0;top:350px;width:1664px;height:110px}
+#s2 .numline text{font-family:var(--mono);font-size:24px}
+#s2 .numline .gap{transform-box:fill-box;transform-origin:left;transform:scaleX(0);transition:transform .9s var(--ease-ln) .75s}
+#s2 .numline.on .gap{transform:none}
+#s2 .numline .lbl{opacity:0;transition:opacity .5s ease}
+#s2 .numline.on .lbl{opacity:1}
+#s2 .numline .p1{transition-delay:.25s}#s2 .numline .p2{transition-delay:.45s}#s2 .numline .p3{transition-delay:.65s}#s2 .numline .p4{transition-delay:1.2s}
+#s2 .figs{position:absolute;left:0;top:540px;width:1664px;display:flex;border-top:1px solid var(--line)}
+.fig{flex:1;padding:28px 32px 0;display:flex;flex-direction:column;gap:18px}
+.fig+.fig{border-left:1px solid var(--line)}
+.fig .mono{color:var(--muted)}
+.fig-row{display:flex;gap:28px;align-items:flex-end}
+.fig svg{width:170px;height:170px;flex:none;color:#B4B9C3;transition:color 1.4s var(--ease-out) .2s}
+.fig.on svg{color:var(--ink)}
+.fig.key.on svg{color:var(--cobalt)}
+.fig h3{font-family:var(--serif);font-weight:400;font-size:52px;line-height:1.05}
+.fig p{font-size:24px;line-height:1.4;color:var(--body);margin-top:8px}
+
+/* ---------- scene 3: the process ---------- */
+#s3 .eyebrow{position:absolute;left:0;top:0}
+#s3 h2{position:absolute;left:0;top:52px;font-family:var(--serif);font-weight:400;font-size:104px;line-height:1.04;letter-spacing:-.015em}
+#s3 .track{position:absolute;left:0;top:222px;width:1664px;height:60px}
+#s3 .track .prog{stroke-dasharray:1;stroke-dashoffset:1;transition:stroke-dashoffset .9s var(--ease-ln)}
+#s3 .track .prog.on{stroke-dashoffset:0}
+@keyframes pulse{0%{transform:scale(1);opacity:.9}100%{transform:scale(3);opacity:0}}
+#s3 .track .ring{transform-box:fill-box;transform-origin:center;opacity:0}
+#s3.at-3 .track .ring{animation:pulse 1.4s var(--ease-out) .3s 2}
+#s3 .stages{position:absolute;left:0;top:312px;width:1664px;display:flex;gap:32px}
+.stage{flex:1;padding:36px 32px;background:var(--ivory);border-top:4px solid var(--ink);display:flex;flex-direction:column;gap:16px;min-height:330px;transition:opacity .6s ease,background-color .6s ease,border-color .6s,opacity .75s var(--ease-ln),transform .75s var(--ease-ln)}
+.stage .mono{color:var(--muted)}
+.stage h3{font-family:var(--serif);font-weight:400;font-size:60px;line-height:1}
+.stage p{font-size:30px;line-height:1.35;color:var(--body)}
+.stage.key{background:var(--obsidian);border-top-color:var(--electric);transform:perspective(1200px) rotateX(70deg) translateY(40px);transform-origin:top}
+.stage.key.on{transform:none}
+.stage.key h3{color:var(--ivory)} .stage.key p{color:#C4C9D4} .stage.key .mono{color:var(--electric)}
+.stage .tag{align-self:flex-start;margin-top:auto;font-family:var(--mono);font-size:22px;letter-spacing:.1em;padding:6px 12px;background:var(--electric);color:var(--obsidian)}
+#s3.at-3 .stage.c1,#s3.at-4 .stage.c1,#s3.at-5 .stage.c1{opacity:.4}
+#s3 .pic{position:absolute;left:0;top:720px;width:1664px;display:flex;gap:56px;border-left:4px solid var(--cobalt);padding-left:32px}
+#s3 .pic p{font-family:var(--mono);font-size:24px;letter-spacing:.04em;color:var(--body)}
+#s3 .pic b{color:var(--cobalt);font-weight:600}
+
+/* ---------- scene 4: the move ---------- */
+#s4 .eyebrow{position:absolute;left:0;top:0}
+#s4 .hero{position:absolute;left:0;top:56px;display:flex;align-items:flex-end;gap:56px}
+#s4 .big{font-family:var(--serif);font-size:220px;line-height:1;letter-spacing:-.02em;color:var(--ink);opacity:0;transform:scale(.94);transform-origin:left bottom;transition:opacity 1.2s var(--ease-out),transform 1.2s var(--ease-out)}
+#s4 .big.on{opacity:1;transform:none}
+.roll{display:inline-block;height:1em;overflow:hidden;vertical-align:top}
+.roll .col{display:block;transition:transform 1.1s var(--ease-ln)}
+.roll .col span{display:block;height:1em}
+#s4.at-2 .roll .col{transform:translateY(-4em)}
+@keyframes glitch{0%,100%{text-shadow:none;transform:none}20%{text-shadow:-6px 0 var(--electric),6px 0 rgba(17,21,29,.35);transform:skewX(-4deg)}40%{text-shadow:5px 0 var(--electric),-5px 0 rgba(17,21,29,.35);transform:skewX(3deg)}60%{text-shadow:-3px 0 var(--electric);transform:none}}
+#s4.at-2 .big{animation:glitch .5s steps(2) 1s}
+#s4 .stamp{font-family:var(--mono);font-weight:600;font-size:56px;padding:10px 26px;background:var(--cobalt);color:var(--ivory);margin-bottom:34px;opacity:0;transform:scale(1.8) rotate(-12deg);transition:opacity .25s ease 1.25s,transform .45s cubic-bezier(.3,1.6,.5,1) 1.25s}
+#s4 .stamp.on{opacity:1;transform:rotate(-4deg)}
+#s4 .cap{position:absolute;left:4px;top:300px;height:34px;width:900px;font-family:var(--mono);font-size:24px;letter-spacing:.1em;color:var(--muted)}
+#s4 .cap span{position:absolute;left:0;top:0;transition:opacity .5s ease,transform .5s var(--ease-out)}
+#s4 .cap .b{opacity:0;transform:translateY(12px);color:var(--cobalt)}
+#s4.at-2 .cap .a{opacity:0;transform:translateY(-12px)}
+#s4.at-2 .cap .b{opacity:1;transform:none;transition-delay:1.1s}
+#s4 .ledger{position:absolute;left:0;top:380px;width:1664px}
+.row{display:flex;align-items:center;gap:32px;padding:20px 0;border-top:1px solid var(--line);opacity:0;transform:translateY(-14px);clip-path:inset(0 0 100% 0);transition:opacity .5s ease,transform .6s var(--ease-out),clip-path .6s var(--ease-out)}
+.row.on{opacity:1;transform:none;clip-path:inset(0 0 0 0)}
+.row.second{transition-delay:.18s}
+.row .type{width:320px;font-family:var(--mono);font-size:24px;letter-spacing:.08em;color:var(--ink)}
+.row .type.b{color:var(--cobalt)}
+.row .item{flex:1;font-size:32px;color:var(--ink)}
+.row .amt{width:280px;text-align:right;font-size:32px;font-weight:600;color:var(--ink)}
+.row.total{border-top:3px solid var(--ink)}
+.row.total .item,.row.total .amt{color:var(--cobalt)}
+.row.total .amt{font-family:var(--serif);font-weight:400;font-size:64px}
+
+/* ---------- scene 5: takeaway ---------- */
+#s5 .eyebrow{position:absolute;left:0;top:0}
+#s5 .st{position:absolute;left:0;top:64px;width:1664px;font-family:var(--serif);font-size:100px;line-height:1.06;letter-spacing:-.015em;color:#5C6476}
+#s5 .st .lead{color:var(--ivory)}
+#s5 .st .lead em{color:var(--electric)}
+#s5 .st .w{display:inline;color:#2A303C;transition:color .7s var(--ease-out)}
+#s5 .st .words.on .w{color:var(--ivory)}
+#s5 .st .words.on .w.blue{color:var(--electric)}
+#s5 .st .s2{opacity:0;transition:opacity .8s ease .5s}
+#s5 .st .s2.on{opacity:1}
+#s5 .merge{position:absolute;left:0;top:560px;width:1664px;height:120px}
+#s5 .close{position:absolute;left:0;top:720px;width:1664px;display:flex;justify-content:space-between;align-items:flex-end}
+#s5 .close h3{font-family:var(--serif);font-weight:400;font-size:56px;color:var(--ivory)}
+#s5 .close .ty{font-size:56px}
+</style>
+</head>
+<body>
+<div id="stage">
+
+<!-- ===================== SCENE 1 · COVER ===================== -->
+<section class="scene dark active" id="s1" data-scene="1">
+  <svg class="grid" viewBox="0 0 1920 1080" aria-hidden="true"><defs><pattern id="g1a" width="64" height="64" patternUnits="userSpaceOnUse"><path d="M64 0H0V64" fill="none" stroke="#171C26"/></pattern><pattern id="g1b" width="320" height="320" patternUnits="userSpaceOnUse"><rect width="320" height="320" fill="url(#g1a)"/><path d="M320 0H0V320" fill="none" stroke="#1F2531" stroke-width="2"/></pattern></defs><rect width="1920" height="1080" fill="url(#g1b)"/></svg>
+  <div class="content">
+    <p class="eyebrow rv" data-step="1.1">SOFT SKILLS / 01 — NEGOTIATION</p>
+    <h1><span class="mask" data-step="1.1"><span>Negotiation</span></span><span class="mask" data-step="1.2"><span>is <em>designed,</em> not won.</span></span></h1>
+    <p class="sub rv" data-step="1.3">How a fixed ₹40,000 budget became a ₹44,000 deal.</p>
+    <svg class="merge draw" data-step="1.3" viewBox="0 0 1664 180" aria-label="Your side and their side merge into one agreement line">
+      <path pathLength="1" d="M0 24 C 420 24, 560 90, 860 90" fill="none" stroke="#5A6375" stroke-width="3"/>
+      <path pathLength="1" d="M0 156 C 420 156, 560 90, 860 90" fill="none" stroke="#5A6375" stroke-width="3"/>
+      <path pathLength="1" d="M860 90 H 1620" fill="none" stroke="#6C91FF" stroke-width="8" style="transition-delay:.7s"/>
+      <g class="pop" style="transition-delay:1.5s"><path d="M1610 68 L1656 90 L1610 112 Z" fill="#6C91FF"/></g>
+      <g class="pop" style="transition-delay:.7s"><circle cx="860" cy="90" r="14" fill="#11151D" stroke="#6C91FF" stroke-width="5"/></g>
+      <text x="0" y="64" font-family="JetBrains Mono, monospace" font-size="24" fill="#8A93A6">YOUR SIDE</text>
+      <text x="0" y="134" font-family="JetBrains Mono, monospace" font-size="24" fill="#8A93A6">THEIR SIDE</text>
+      <text x="1300" y="60" font-family="JetBrains Mono, monospace" font-size="24" fill="#6C91FF">AGREEMENT</text>
+    </svg>
+    <div class="byline rv" data-step="1.3" style="transition-delay:.4s">
+      <p class="name">Adhiraj Singh</p>
+      <p class="id">ID: [__________] · B.Tech (H) CSE, AI &amp; ML</p>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== SCENE 2 · THE PROBLEM ===================== -->
+<section class="scene ivory2" id="s2" data-scene="2">
+  <svg class="grid" viewBox="0 0 1920 1080" aria-hidden="true"><defs><pattern id="g2a" width="64" height="64" patternUnits="userSpaceOnUse"><path d="M64 0H0V64" fill="none" stroke="#E2DFD6"/></pattern><pattern id="g2b" width="320" height="320" patternUnits="userSpaceOnUse"><rect width="320" height="320" fill="url(#g2a)"/><path d="M320 0H0V320" fill="none" stroke="#D9D5CB" stroke-width="2"/></pattern></defs><rect width="1920" height="1080" fill="url(#g2b)"/></svg>
+  <div class="content">
+    <p class="eyebrow rv" data-step="2.1">THE CASE // A CAFÉ WEBSITE, FREELANCE</p>
+    <p class="quote"><span class="mask" data-step="2.1"><span>“<em>₹40,000.</em></span></span><span class="mask d" data-step="2.1"><span>Not a rupee more.”</span></span></p>
+    <svg class="numline draw" data-step="2.2" viewBox="0 0 1664 110" aria-label="Price line: rival 35 thousand, their budget 40 thousand, my quote 48 thousand, an 8 thousand gap">
+      <path pathLength="1" d="M0 74 H1664" stroke="#C3C8D2" stroke-width="4"/>
+      <rect class="gap" x="832" y="64" width="666" height="20" fill="#2E5BEA" opacity=".16"/>
+      <g class="pop p1"><circle cx="416" cy="74" r="12" fill="#11151D"/></g>
+      <g class="pop p2"><circle cx="832" cy="74" r="17" fill="#2E5BEA"/></g>
+      <g class="pop p3"><circle cx="1498" cy="74" r="12" fill="#11151D"/></g>
+      <text class="lbl p1" x="416" y="34" text-anchor="middle" fill="#11151D">RIVAL ₹35K</text>
+      <text class="lbl p2" x="832" y="34" text-anchor="middle" fill="#2E5BEA" font-weight="600">THEIR BUDGET ₹40K</text>
+      <text class="lbl p3" x="1498" y="34" text-anchor="middle" fill="#11151D">MY QUOTE ₹48K</text>
+      <text class="lbl p4" x="1165" y="34" text-anchor="middle" fill="#4A5160">← ₹8K GAP →</text>
+    </svg>
+    <div class="figs">
+      <div class="fig key lift" data-step="2.3"><p class="mono">FIG 0.1 · HURDLE</p><div class="fig-row">
+        <svg viewBox="0 0 265 262" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-label="A stacked, fixed block"><path fill="#EAE7DF" d="M1 186 L132 252 L263 186 V194 L132 260 L1 194Z"/><path d="M1 106V194M263 106V194M1 126L132 192L263 126M1 146L132 212L263 146M1 166L132 232L263 166M1 186L132 252L263 186M1 194L132 260L263 194" stroke="#9AA1AE"/><path fill="#EAE7DF" d="M132 2L263 68V78L132 144L1 78V68Z"/><path d="M132 2L263 68L132 134L1 68ZM1 68V78L132 144L263 78V68M132 134V144"/><path d="M1 82V100M263 82V100M132 150V170" stroke="#9AA1AE" stroke-dasharray="2 3"/><path d="M72 66A60 36 0 0 1 192 66ZM74 72H190M80 78H184M90 84H174M104 90H160" stroke="#9AA1AE"/></svg>
+        <div><h3>A hard anchor</h3><p>₹40K, and “final”.</p></div></div></div>
+      <div class="fig lift" data-step="2.4"><p class="mono">FIG 0.2 · HURDLE</p><div class="fig-row">
+        <svg viewBox="0 0 304 281" fill="#EAE7DF" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-label="Separate competing blocks"><path d="M152 2L207 28V76L152 102L97 76V28Z"/><path d="M97 28L152 54L207 28M152 54V102" fill="none" stroke="#9AA1AE"/><path d="M55 52L110 78V178L55 204L1 178V78Z"/><path d="M1 78L55 104L110 78M55 104V204" fill="none" stroke="#9AA1AE"/><path d="M248 62L303 88V184L248 210L193 184V88Z"/><path d="M193 88L248 114L303 88M248 114V210M193 136L248 162L303 136" fill="none" stroke="#9AA1AE"/><path d="M152 140L207 166V252L152 279L97 252V166Z"/><path d="M97 166L152 192L207 166M152 192V279" fill="none" stroke="#9AA1AE"/></svg>
+        <div><h3>A cheaper rival</h3><p>Another freelancer quoted ₹35K.</p></div></div></div>
+      <div class="fig lift" data-step="2.5"><p class="mono">FIG 0.3 · HURDLE</p><div class="fig-row">
+        <svg viewBox="0 0 272 267" fill="#EAE7DF" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-label="Collapsing layers"><path d="M90 2L212 58V172L90 116Z"/><path d="M82 52L204 108V190L82 134Z"/><path d="M74 84L196 140V204L74 148Z"/><path d="M66 108L188 164V214L66 158Z"/><path d="M56 126L178 182V222L56 166Z"/><path d="M46 142L168 198V230L46 174Z"/><path d="M36 156L158 212V238L36 182Z"/><path d="M26 168L148 224V246L26 190Z"/><path d="M16 180L138 236V254L16 198Z"/><path d="M6 192L128 248V264L6 208Z"/><path d="M212 104L270 132V156L212 128M204 150L262 178V188L204 160" fill="none" stroke="#9AA1AE"/></svg>
+        <div><h3>An old burn</h3><p>Their last website brought no customers.</p></div></div></div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== SCENE 3 · THE PROCESS ===================== -->
+<section class="scene ivory" id="s3" data-scene="3">
+  <div class="content">
+    <p class="eyebrow rv" data-step="3.1">THE FOUR STAGES FROM CLASS, APPLIED</p>
+    <h2><span class="mask" data-step="3.1"><span>The turn came at stage two.</span></span></h2>
+    <svg class="track" viewBox="0 0 1664 60" aria-label="Pipeline of four stages; the second is the turning point">
+      <path class="prog" data-step="3.1" pathLength="1" d="M0 30 H1664" stroke="#C3C8D2" stroke-width="4"/>
+      <path class="prog" data-step="3.3" pathLength="1" d="M196 30 H620" stroke="#2E5BEA" stroke-width="4"/>
+      <path class="prog" data-step="3.4" pathLength="1" d="M620 30 H1468" stroke="#2E5BEA" stroke-width="4"/>
+      <g class="pop-wrap" data-step="3.2"><g class="pop"><circle cx="196" cy="30" r="14" fill="#11151D"/></g></g>
+      <g data-step="3.3"><circle class="ring" cx="620" cy="30" r="24" fill="none" stroke="#2E5BEA" stroke-width="4"/><g class="pop"><circle cx="620" cy="30" r="24" fill="#F4F2EC" stroke="#2E5BEA" stroke-width="4"/><circle cx="620" cy="30" r="12" fill="#2E5BEA"/></g></g>
+      <g data-step="3.4"><g class="pop"><circle cx="1044" cy="30" r="14" fill="#2E5BEA"/></g><g class="pop" style="transition-delay:.15s"><circle cx="1468" cy="30" r="14" fill="#2E5BEA"/></g></g>
+    </svg>
+    <div class="stages">
+      <div class="stage c1 rv" data-step="3.2"><p class="mono">01 COMMUNICATE</p><h3>Deadlock</h3><p>₹40K vs ₹48K. Nobody moves.</p></div>
+      <div class="stage key c2" data-step="3.3" style="opacity:0"><p class="mono">02 UNDERSTAND</p><h3>Why ₹40K?</h3><p>Their real fear: a site that brings no customers.</p><p class="tag">TURNING POINT</p></div>
+      <div class="stage c3 rv" data-step="3.4"><p class="mono">03 PERSUADE</p><h3>Proof</h3><p>What I bring, and what they gain.</p></div>
+      <div class="stage c4 rv" data-step="3.4" style="transition-delay:.15s"><p class="mono">04 SOLVE</p><h3>Reshape</h3><p>Change the deal, not the price.</p></div>
+    </div>
+    <div class="pic rv" data-step="3.5"><p><b>POSITION</b> past work, fast delivery</p><p><b>INTEREST</b> a long-term client</p><p><b>CONTRIBUTION</b> orders before the rush</p></div>
+  </div>
+</section>
+
+<!-- ===================== SCENE 4 · THE MOVE ===================== -->
+<section class="scene ivory" id="s4" data-scene="4">
+  <div class="content">
+    <p class="eyebrow rv" data-step="4.1">STAGE 04 // FROM DISTRIBUTIVE TO INTEGRATIVE</p>
+    <div class="hero">
+      <p class="big" data-step="4.1">₹4<span class="roll"><span class="col"><span>0</span><span>1</span><span>2</span><span>3</span><span>4</span></span></span>K</p>
+      <p class="stamp" data-step="4.2">+10%</p>
+    </div>
+    <p class="cap fadein" data-step="4.1"><span class="a">THEIR “FINAL” BUDGET</span><span class="b">WHAT THEY PAID · WILLINGLY</span></p>
+    <div class="ledger">
+      <div class="row" data-step="4.3"><p class="type b">INTEGRATIVE</p><p class="item">Base site, exactly their budget</p><p class="amt">₹40,000</p></div>
+      <div class="row second" data-step="4.3"><p class="type b">INTEGRATIVE</p><p class="item">Online ordering, live before the festival</p><p class="amt">+ ₹4,000</p></div>
+      <div class="row" data-step="4.4"><p class="type">ACCOMMODATING</p><p class="item">One month of free maintenance</p><p class="amt">₹0</p></div>
+      <div class="row second" data-step="4.4"><p class="type">AVOIDING</p><p class="item">Extra pages? Not now: phase 2</p><p class="amt">later</p></div>
+      <div class="row total" data-step="4.5"><p class="type b">AGREED</p><p class="item">Same client. More value. Paid willingly.</p><p class="amt">₹44,000</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== SCENE 5 · TAKEAWAY ===================== -->
+<section class="scene dark" id="s5" data-scene="5">
+  <svg class="grid" viewBox="0 0 1920 1080" aria-hidden="true"><defs><pattern id="g5a" width="64" height="64" patternUnits="userSpaceOnUse"><path d="M64 0H0V64" fill="none" stroke="#171C26"/></pattern><pattern id="g5b" width="320" height="320" patternUnits="userSpaceOnUse"><rect width="320" height="320" fill="url(#g5a)"/><path d="M320 0H0V320" fill="none" stroke="#1F2531" stroke-width="2"/></pattern></defs><rect width="1920" height="1080" fill="url(#g5b)"/></svg>
+  <div class="content">
+    <p class="eyebrow rv" data-step="5.1">THE TAKEAWAY</p>
+    <p class="st"><span class="mask" data-step="5.1"><span class="lead">Fix the <em>risk</em>, and the number moves.</span></span><span class="s2" data-step="5.1">They were never fixed on the price. </span><span class="words" data-step="5.2"><span class="w">Understand</span> <span class="w">before</span> <span class="w">you</span> <span class="w blue"><em>convince.</em></span></span></p>
+    <svg class="merge draw" data-step="5.3" viewBox="0 0 1664 120" aria-label="The two lines from the opening merge into one">
+      <path pathLength="1" d="M0 16 C 280 16, 380 60, 580 60" fill="none" stroke="#5A6375" stroke-width="3"/>
+      <path pathLength="1" d="M0 104 C 280 104, 380 60, 580 60" fill="none" stroke="#5A6375" stroke-width="3"/>
+      <path pathLength="1" d="M580 60 H 1620" stroke="#6C91FF" stroke-width="8" style="transition-delay:.6s"/>
+      <g class="pop" style="transition-delay:1.4s"><path d="M1610 38 L1656 60 L1610 82 Z" fill="#6C91FF"/></g>
+      <g class="pop" style="transition-delay:.6s"><circle cx="580" cy="60" r="14" fill="#11151D" stroke="#6C91FF" stroke-width="5"/></g>
+    </svg>
+    <div class="close rv" data-step="5.3" style="transition-delay:.9s"><h3>A good deal is designed, not won.</h3><h3 class="ty">Thank you.</h3></div>
+  </div>
+</section>
+
+<div id="fx-edge"></div><div id="fx-ring"></div>
+
+<div id="rail"><span>NEGOTIATION, DESIGNED</span><span class="ticks"><span class="tick"><i></i></span><span class="tick"><i></i></span><span class="tick"><i></i></span><span class="tick"><i></i></span><span class="tick"><i></i></span></span><span id="count">01 / 05</span></div>
+
+<div id="connect" class="hide"><p class="k"><span class="dot"></span><span id="cstat">WAITING FOR PHONE</span></p><p class="addr" id="caddr">—</p><p>Open <b>Stage Remote</b> on your phone. It finds this laptop by itself, or type the address above. Press <b>H</b> to hide.</p></div>
+</div>
+
+<script>
+(() => {
+  const stage = document.getElementById('stage');
+  const scenes = [...document.querySelectorAll('.scene')];
+  const SCENE_BG = {1:'dark', 2:'ivory2', 3:'ivory', 4:'ivory', 5:'dark'};
+
+  // ---- step order comes from the markup: data-step="scene.step"
+  const ids = [...new Set([...document.querySelectorAll('[data-step]')].map(e => e.dataset.step))]
+    .sort((a, b) => { const [a1, a2] = a.split('.').map(Number), [b1, b2] = b.split('.').map(Number); return a1 - b1 || a2 - b2; });
+  const order = new Map(ids.map((id, i) => [id, i + 1]));
+  const total = ids.length;
+  const els = [...document.querySelectorAll('[data-step]')].map(el => {
+    const cls = el.classList;
+    if (!['rv','mask','fadein','lift','draw','pop-wrap','prog','big','stamp','row','words','s2'].some(c => cls.contains(c)) && !cls.contains('stage') && el.tagName !== 'g') cls.add('rv');
+    return { el, idx: order.get(el.dataset.step) };
+  });
+  // Words in scene 5 ink up one after another
+  document.querySelectorAll('#s5 .words .w').forEach((w, i) => w.style.transitionDelay = (0.15 + i * 0.18) + 's');
+
+  let index = -1, scene = 1;
+  const sceneOf = i => i <= 0 ? 1 : Number(ids[i - 1].split('.')[0]);
+  const localOf = i => i <= 0 ? 0 : Number(ids[i - 1].split('.')[1]);
+
+  function fit() {
+    const s = Math.min(innerWidth / 1920, innerHeight / 1080);
+    stage.style.transform = `translate(-50%,-50%) scale(${s})`;
+    stage.style.transformOrigin = 'center center';
+  }
+  addEventListener('resize', fit); fit();
+
+  let pending = null, cleanup = null;
+  function apply(i, instant) {
+    i = Math.max(0, Math.min(total, i));
+    if (i === index) return;
+    const forward = i > index;
+    const prevScene = scene;
+    const nextScene = sceneOf(i);
+    const sceneChanged = nextScene !== prevScene;
+    if (instant || index < 0) { stage.classList.add('instant'); requestAnimationFrame(() => requestAnimationFrame(() => stage.classList.remove('instant'))); }
+    index = i; scene = nextScene;
+
+    // scene switch with its handoff
+    if (sceneChanged) {
+      clearTimeout(cleanup);
+      scenes.forEach(s => s.classList.remove('active', 'leaving', 'enter', 'enter-back'));
+      const from = scenes[prevScene - 1], to = scenes[nextScene - 1];
+      to.classList.add('active');
+      if (!instant && index >= 0) {
+        from.classList.add('leaving');
+        const adjacentForward = forward && nextScene === prevScene + 1;
+        to.classList.add(adjacentForward ? 'enter' : 'enter-back');
+        if (adjacentForward && nextScene === 3) { const e = document.getElementById('fx-edge'); e.classList.remove('run'); void e.offsetWidth; e.classList.add('run'); }
+        if (adjacentForward && nextScene === 4) { const r = document.getElementById('fx-ring'); r.classList.remove('run'); void r.offsetWidth; r.classList.add('run'); }
+        cleanup = setTimeout(() => { from.classList.remove('leaving'); to.classList.remove('enter', 'enter-back'); }, 1250);
+      }
+      document.body.className = SCENE_BG[nextScene] === 'dark' ? '' : 'bg-' + SCENE_BG[nextScene];
+      stage.classList.toggle('on-dark', SCENE_BG[nextScene] === 'dark');
+    }
+
+    // reveal state; new scene's first items wait for the handoff
+    const delay = (sceneChanged && forward && !instant) ? 750 : 0;
+    clearTimeout(pending);
+    const render = () => {
+      els.forEach(({ el, idx }) => {
+        const on = idx <= index;
+        el.classList.toggle('on', on);
+        if (el.classList.contains('stage') && el.classList.contains('key')) el.style.opacity = on ? 1 : 0;
+      });
+      scenes.forEach((s, n) => {
+        for (let k = 1; k <= 8; k++) s.classList.remove('at-' + k);
+        const sn = n + 1;
+        const local = sn < scene ? 99 : sn === scene ? localOf(index) : 0;
+        for (let k = 1; k <= Math.min(local, 8); k++) s.classList.add('at-' + k);
+      });
+    };
+    // hide items that should be hidden right away, show new ones after the handoff
+    els.forEach(({ el, idx }) => { if (idx > index) el.classList.remove('on'); });
+    if (delay) pending = setTimeout(render, delay); else render();
+
+    // rail
+    document.getElementById('count').textContent = String(scene).padStart(2, '0') + ' / 05';
+    document.querySelectorAll('#rail .tick i').forEach((t, n) => {
+      const sn = n + 1;
+      const per = ids.filter(id => Number(id.split('.')[0]) === sn).length;
+      const done = sn < scene ? per : sn === scene ? localOf(index) : 0;
+      t.style.transform = `scaleX(${done / per})`;
+    });
+    updateConnect();
+  }
+
+  // ---- connection to the laptop receiver (server.py)
+  const served = location.protocol.startsWith('http');
+  let live = false, phone = false, addrs = [];
+  const connect = document.getElementById('connect');
+  let connectHidden = false;
+  function updateConnect() {
+    const show = served && live && index === 0 && !phone && !connectHidden;
+    connect.classList.toggle('hide', !show);
+    connect.classList.toggle('ok', phone);
+    document.getElementById('cstat').textContent = phone ? 'PHONE CONNECTED' : 'WAITING FOR PHONE';
+    document.getElementById('caddr').textContent = addrs.length ? addrs.join('  ·  ') : location.host;
+  }
+  function send(action) {
+    if (served && live) { fetch('/api/' + action, { method: 'POST' }).catch(() => local(action)); }
+    else local(action);
+  }
+  function local(action) {
+    if (action === 'next') apply(index + 1);
+    else if (action === 'prev') apply(index - 1);
+    else if (action === 'reset') apply(0, true);
+  }
+  if (served) {
+    const es = new EventSource('/events');
+    es.onmessage = ev => {
+      const st = JSON.parse(ev.data);
+      live = true; phone = st.phoneConnected; addrs = st.addresses || [];
+      const jump = Math.abs(st.index - index) > 1;
+      apply(st.index, jump);
+      updateConnect();
+    };
+    es.onerror = () => { live = false; };
+  }
+  apply(0, true);
+
+  addEventListener('keydown', e => {
+    if (['ArrowRight', 'ArrowDown', ' ', 'PageDown', 'Enter'].includes(e.key)) { e.preventDefault(); send('next'); }
+    else if (['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace'].includes(e.key)) { e.preventDefault(); send('prev'); }
+    else if (e.key === 'Home') send('reset');
+    else if (e.key === 'f' || e.key === 'F') { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {}); }
+    else if (e.key === 'h' || e.key === 'H') { connectHidden = !connectHidden; updateConnect(); }
+  });
+  addEventListener('click', () => send('next'));
+  addEventListener('contextmenu', e => { e.preventDefault(); send('prev'); });
+  window.__deck = { ids, total, get index() { return index; }, apply };
+})();
+</script>
+</body>
+</html>
